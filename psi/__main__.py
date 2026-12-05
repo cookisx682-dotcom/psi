@@ -85,7 +85,7 @@ WantedBy=default.target
     if root:
         flag = root / ".cef-enable-remote-debugging"
         flag.touch()
-        print(f"✓ {flag}  (reštartuj Steam, aby sa zapol port 8080)")
+        print(f"✓ {flag}  (reštartuj Steam, aby sa zapol debug port)")
     else:
         print("! Steam priečinok som nenašiel – vytvor .cef-enable-remote-debugging ručne.")
     bin_dir = Path.home() / ".local/bin"
@@ -110,15 +110,15 @@ def cmd_status() -> int:
     port = int(cfg["companion"].get("port") or 8787)
     ip = lan_ip()
     print(f"Steam:        {steam_root() or '—'}   (steamid {current_steamid() or '—'})")
-    from .cdp import list_targets
+    from . import cdp
     try:
-        list_targets()
-        cef = "áno (Steam)"
+        cdp.list_targets()
+        cef = f"áno ({cdp.CEF})"
     except ValueError:
-        cef = "NIE – port 8080 drží iný program"
+        cef = "NIE – na porte beží iný program"
     except OSError:
         cef = "nie (reštartuj Steam)"
-    print(f"CEF 8080:     {cef}")
+    print(f"CEF:          {cef}")
     print(f"Companion PC: {'beží' if _port_open('127.0.0.1', port) else 'nebeží'}  http://127.0.0.1:{port}")
     print(f"Companion LAN:{'beží' if ip and _port_open(ip, port) else 'nebeží'}  http://{ip}:{port}")
     print(f"Prihlásenia:  {len(cfg['companion'].get('tokens') or {})} zariadení")

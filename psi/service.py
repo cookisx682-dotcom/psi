@@ -573,12 +573,12 @@ class Injector(threading.Thread):
         try:
             targets = cdp.list_targets()
             if not isinstance(targets, list):
-                raise ValueError("na porte 8080 beží iný program, nie Steam CEF")
+                raise ValueError("CEF vrátil niečo iné ako zoznam targetov")
             self._warned = False
         except (OSError, ValueError) as e:
             if not self._warned:
-                log.warning("Steam CEF (127.0.0.1:8080) nedostupný (%s) – čakám. "
-                            "Beží Steam s .cef-enable-remote-debugging a je port 8080 voľný?", e)
+                log.warning("Steam CEF nedostupný (%s) – čakám. "
+                            "Beží Steam s .cef-enable-remote-debugging?", e)
                 self._warned = True
             return
         live = set()

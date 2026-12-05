@@ -3,7 +3,7 @@
  * UI: sekcia „PSI“ v Steam → Nastavenia (klon natívnej záložky + vlastný panel). */
 (function () {
   "use strict";
-  const VERSION = "1.76";
+  const VERSION = "1.77";
   if (window.__psiLoaded === VERSION) return;
   // staršia verzia (po aktualizácii PSI) – uprac jej UI a časovače
   try { window.__psiCleanup && window.__psiCleanup(); } catch (e) {}
@@ -142,7 +142,7 @@
   const FEATURES = () => [
     ["auto_update", tr("Automatické aktualizácie", "Automatic updates"), tr("Raz za 6 hodín skontroluje GitHub a novú verziu PSI nainštaluje sama (dostaneš notifikáciu).", "Checks GitHub every 6 hours and installs a new PSI version by itself (you get a notification).")],
     ["rounded", tr("Vzhľad PSI", "PSI look"), tr("Zaoblené rohy v celom Steame, karta v obchode a plynulo miznúci obrázok hry v knižnici.", "Rounded corners across Steam, a card on store pages and game art that fades out in the library.")],
-    ["collections", tr("Kolekcie v knižnici", "Library collections"), tr("Kolekcie Gold, Natívne Linux, Online nepôjde (anti-cheat)… Aktualizujú sa samy. Vypnutím sa odstránia.", "Collections like Gold, Native Linux, Online blocked (anti-cheat)… They update by themselves and are removed when you turn this off.")],
+    ["collections", tr("Kolekcie v knižnici", "Library collections"), tr("Kolekcia „Nepôjde na Linuxe“ (nefunkčné hry a blokovaný anti-cheat). Aktualizuje sa sama, vypnutím sa odstráni.", "A “Won't run on Linux” collection (broken games and blocked anti-cheat). It updates by itself and is removed when you turn this off.")],
     ["notify", tr("Upozornenia na zľavy", "Sale alerts"), tr("Notifikácia v KDE, keď hra z wishlistu zľavní alebo je na historickom minime.", "A KDE notification when a wishlisted game goes on sale or hits its all-time low.")],
     ["buy_warning", tr("Varovanie pred kúpou", "Buy warning"), tr("Ak hra na Linuxe nepôjde (Borked alebo zablokovaný anti-cheat), obchod ťa upozorní pred pridaním do košíka.", "If a game won't run on Linux (Borked or a blocking anti-cheat), the store warns you before you add it to the cart.")],
     ["library", tr("ProtonDB v knižnici", "ProtonDB in the library"), tr("Pri každej hre v knižnici: medaila ProtonDB (Platinum, Gold…) alebo „Natívne“, ak má hra Linux verziu.", "Next to every game: its ProtonDB medal (Platinum, Gold…) or “Native” if it has a Linux build.")],
@@ -855,17 +855,16 @@
 
   /* ---------------- auto-kolekcie v knižnici ---------------- */
   // PSI mení LEN kolekcie s predponou „PSI · “ – tvoje vlastné kolekcie nechá tak.
-  // [slovensky, anglicky, podmienka] – pri zmene jazyka sa kolekcia v druhom jazyku odstráni
+  // [slovensky, anglicky, podmienka] – pri zmene jazyka sa kolekcia v druhom jazyku odstráni.
+  // Len jedna kolekcia: hodnotenie ProtonDB už je pri každej hre, takže kolekcie podľa
+  // hodnotenia by tú istú hru ukazovali v zozname 3–4×.
   const COLS = [
-    ["PSI · Natívne Linux", "PSI · Native Linux", d => d.native],
-    ["PSI · Platinum", "PSI · Platinum", d => !d.native && d.tier === "platinum"],
-    ["PSI · Gold", "PSI · Gold", d => !d.native && d.tier === "gold"],
-    ["PSI · Silver", "PSI · Silver", d => !d.native && d.tier === "silver"],
-    ["PSI · Bronze", "PSI · Bronze", d => !d.native && d.tier === "bronze"],
-    ["PSI · Nefunguje (Borked)", "PSI · Borked", d => !d.native && d.tier === "borked"],
-    ["PSI · Online nepôjde (anti-cheat)", "PSI · Online blocked (anti-cheat)", d => d.ac === "Denied" || d.ac === "Broken"],
-    ["PSI · Steam Deck overené", "PSI · Steam Deck Verified", d => d.deck === 3],
+    ["PSI · Nepôjde na Linuxe", "PSI · Won't run on Linux", d => (!d.native && d.tier === "borked") || d.ac === "Denied" || d.ac === "Broken"],
   ];
+  // staršie PSI kolekcie – pri synchronizácii sa zmažú
+  const OLD_COLS = ["PSI · Natívne Linux", "PSI · Native Linux", "PSI · Platinum", "PSI · Gold", "PSI · Silver",
+    "PSI · Bronze", "PSI · Nefunguje (Borked)", "PSI · Borked", "PSI · Online nepôjde (anti-cheat)",
+    "PSI · Online blocked (anti-cheat)", "PSI · Steam Deck overené", "PSI · Steam Deck Verified"];
   let colBusy = false, colLast = 0;
   function findCol(name) {
     return collectionStore.userCollections.find(c => c.displayName === name) || null;
@@ -878,6 +877,7 @@
     try {
       const games = (collectionStore.GetCollection("type-games") || {}).allApps || [];
       if (!games.length) return;
+      for (const name of OLD_COLS) { const c = findCol(name); if (c && c.bIsDeletable) { try { await c.Delete(); } catch (e) {} } }
       const data = await call("tiers", {appids: games.map(a => a.appid)});
       for (const [sk, en, test] of COLS) {
         const name = tr(sk, en), other = findCol(LANG === "en" ? sk : en);
@@ -898,7 +898,7 @@
     finally { colBusy = false; }
   }
   async function removeCollections() {
-    for (const [sk, en] of COLS) for (const name of new Set([sk, en])) { const c = findCol(name); if (c && c.bIsDeletable) { try { await c.Delete(); } catch (e) {} } }
+    for (const name of new Set([...COLS.flatMap(([sk, en]) => [sk, en]), ...OLD_COLS])) { const c = findCol(name); if (c && c.bIsDeletable) { try { await c.Delete(); } catch (e) {} } }
   }
   window.__psiSyncCollections = syncCollections;
 

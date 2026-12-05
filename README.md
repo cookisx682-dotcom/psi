@@ -11,8 +11,9 @@ remote-debugging port and adds its own scripts and styles. There is no patching 
 
 In the library, every game gets its ProtonDB rating. A collapsible *About* panel explains what the
 rating means, whether the anti-cheat works on Linux, the Steam Deck status, and a rough FPS range for
-your hardware. PSI can also keep collections like *Gold*, *Native Linux* or *Online blocked
-(anti-cheat)* up to date for you.
+your hardware. PSI can also keep one *Won't run on Linux* collection up to date for you (broken
+games and games whose anti-cheat blocks Linux), so you see them at a glance without a pile of extra
+collections.
 
 In the store, a game page shows the same Linux information, the price history, and a buy-now /
 wait hint. If a game won't run on Linux, you get a warning before you add it to the cart.
@@ -50,7 +51,7 @@ git clone https://github.com/cookisx682-dotcom/psi.git ~/psi
 
 `psi install` sets up a systemd user service, enables Steam's debug port
 (`.cef-enable-remote-debugging`) and links the `psi` command into `~/.local/bin`. Restart Steam
-afterwards. Steam's debugger listens on port 8080, so nothing else can use that port.
+afterwards. PSI finds Steam's debug port by itself (older Steam builds use 8080, newer ones pick a random port).
 
 ```bash
 psi status                 # is everything connected?

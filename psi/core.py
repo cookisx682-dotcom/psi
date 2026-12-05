@@ -109,7 +109,7 @@ class JsonStore:
 DEFAULT_FEATURES = {
     "rounded": True,        # zaoblené rohy v celom Steame (klient, obchod, komunita)
     "auto_update": True,    # automatické aktualizácie PSI z GitHubu
-    "collections": True,    # auto-kolekcie v knižnici (PSI · Gold, Natívne, anti-cheat…)
+    "collections": True,    # auto-kolekcia v knižnici „PSI · Nepôjde na Linuxe“
     "notify": True,         # KDE notifikácie: zľava / historické minimum na wishliste
     "buy_warning": True,    # varovanie pred kúpou hry, ktorá na Linuxe nepôjde
     "library": True,        # ProtonDB medaila pri hre v knižnici

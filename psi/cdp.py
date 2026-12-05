@@ -1,4 +1,4 @@
-"""Chrome DevTools Protocol klient pre Steam CEF (127.0.0.1:8080) – len stdlib."""
+"""Chrome DevTools Protocol klient pre Steam CEF – len stdlib."""
 from __future__ import annotations
 
 import base64
@@ -15,8 +15,45 @@ import urllib.request
 
 log = logging.getLogger("psi.cdp")
 # Steam CEF počúva na 127.0.0.1 alebo (keď je IPv4 port obsadený) na [::1].
+# Novšie Steamy volia náhodný port – skutočný sa číta z príkazového riadku steamwebhelpera.
 CEF_HOSTS = ["http://127.0.0.1:8080", "http://[::1]:8080"]
 CEF = CEF_HOSTS[0]
+
+
+def steam_ports() -> list:
+    """Porty z --remote-debugging-port=N bežiacich steamwebhelper procesov."""
+    ports = []
+    try:
+        pids = [d for d in os.listdir("/proc") if d.isdigit()]
+    except OSError:
+        return ports
+    for pid in pids:
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                args = f.read().split(b"\0")
+        except OSError:
+            continue
+        if not args or not args[0].endswith(b"steamwebhelper"):
+            continue
+        for a in args:
+            if a.startswith(b"--remote-debugging-port="):
+                try:
+                    n = int(a.split(b"=", 1)[1])
+                except ValueError:
+                    continue
+                if 0 < n < 65536 and n not in ports:
+                    ports.append(n)
+    return ports
+
+
+def cef_hosts() -> list:
+    hosts = []
+    for n in steam_ports():
+        hosts += [f"http://127.0.0.1:{n}", f"http://[::1]:{n}"]
+    for h in CEF_HOSTS:
+        if h not in hosts:
+            hosts.append(h)
+    return hosts
 
 
 class WebSocket:
@@ -112,16 +149,17 @@ def list_targets(timeout: float = 3) -> list:
     """Zoznam CEF targetov; skúsi IPv4 aj IPv6 localhost."""
     global CEF
     err: Exception = OSError("CEF nedostupný")
-    for base in [CEF] + [h for h in CEF_HOSTS if h != CEF]:
+    hosts = cef_hosts()
+    for base in ([CEF] if CEF in hosts else []) + [h for h in hosts if h != CEF]:
         try:
             with urllib.request.urlopen(base + "/json", timeout=timeout) as r:
                 data = json.loads(r.read().decode())
             if isinstance(data, list):
                 CEF = base
                 return data
-            err = ValueError("na porte 8080 beží iný program, nie Steam CEF")
+            err = ValueError(f"na {base} beží iný program, nie Steam CEF")
         except ValueError:
-            err = ValueError("na porte 8080 beží iný program, nie Steam CEF")
+            err = ValueError(f"na {base} beží iný program, nie Steam CEF")
         except OSError as e:
             if not isinstance(err, ValueError):
                 err = e
