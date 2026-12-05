@@ -569,6 +569,24 @@ class Injector(threading.Thread):
                 log.exception("injector")
             time.sleep(1)
 
+    def ensure_debug_flag(self) -> None:
+        """Steam občas súbor .cef-enable-remote-debugging zmaže (napr. pri aktualizácii)
+        a pri ďalšom štarte potom debug port nezapne. PSI ho vráti späť."""
+        now = time.time()
+        if now - getattr(self, "_flag_t", 0) < 30:
+            return
+        self._flag_t = now
+        root = core.steam_root()
+        if not root:
+            return
+        flag = root / ".cef-enable-remote-debugging"
+        if not flag.exists():
+            try:
+                flag.touch()
+                log.warning("Steam zmazal %s – vytvorený znova, debug port sa zapne pri ďalšom štarte Steamu", flag)
+            except OSError as e:
+                log.warning("nedá sa vytvoriť %s: %s", flag, e)
+
     def tick(self) -> None:
         try:
             targets = cdp.list_targets()
@@ -576,6 +594,7 @@ class Injector(threading.Thread):
                 raise ValueError("CEF vrátil niečo iné ako zoznam targetov")
             self._warned = False
         except (OSError, ValueError) as e:
+            self.ensure_debug_flag()
             if not self._warned:
                 log.warning("Steam CEF nedostupný (%s) – čakám. "
                             "Beží Steam s .cef-enable-remote-debugging?", e)
