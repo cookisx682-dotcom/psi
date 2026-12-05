@@ -3,7 +3,7 @@
  * UI: sekcia „PSI“ v Steam → Nastavenia (klon natívnej záložky + vlastný panel). */
 (function () {
   "use strict";
-  const VERSION = "1.74";
+  const VERSION = "1.76";
   if (window.__psiLoaded === VERSION) return;
   // staršia verzia (po aktualizácii PSI) – uprac jej UI a časovače
   try { window.__psiCleanup && window.__psiCleanup(); } catch (e) {}
@@ -1314,20 +1314,42 @@
   #psi-blk.on{border-color:color-mix(in srgb,#f59e0b 55%,transparent);background:color-mix(in srgb,#f59e0b 10%,var(--psi-panel-solid,#121c2c))}
   #psi-blk .t{flex:1 1 220px;min-width:0}
   #psi-blk .t b{color:var(--psi-text,#fff);font-weight:600}
-  #psi-blk button,.psi-blkbtn{all:unset;cursor:pointer;padding:5px 11px;border-radius:99px;font-size:12px;font-weight:500;white-space:nowrap;
+  #psi-blk button{all:unset;cursor:pointer;padding:5px 11px;border-radius:99px;font-size:12px;font-weight:500;white-space:nowrap;
     background:color-mix(in srgb,var(--psi-accent,#1a9fff) 18%,transparent);color:var(--psi-text,#fff)}
-  #psi-blk button:hover,.psi-blkbtn:hover{background:color-mix(in srgb,var(--psi-accent,#1a9fff) 34%,transparent)}
+  #psi-blk button:hover{background:color-mix(in srgb,var(--psi-accent,#1a9fff) 34%,transparent)}
   #psi-blk button.warn{background:color-mix(in srgb,#f59e0b 28%,transparent)}
   #psi-blk .chips{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px}
   #psi-blk .chip{display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 10px;border-radius:99px;font-size:11.5px;
     background:rgba(255,255,255,.06);color:var(--psi-mut,#8b929a)}
   #psi-blk .chip button{padding:2px 8px;font-size:11px}
-  .psi-blkbtn{display:inline-block;margin-left:10px;padding:2px 9px;font-size:11px;vertical-align:middle;opacity:.8}
-  .psi-blkbtn:hover{opacity:1}`;
+  #psi-blk .g,.psi-blkrow{display:inline-flex;align-items:center;gap:6px}
+  #psi-blk .q,.psi-blkrow .q{font-size:12px;color:var(--psi-mut,#8b929a)}
+  #psi-blk .chip b{color:var(--psi-text2,#dcdedf);font-weight:600}
+  .psi-blkrow{margin-left:12px;vertical-align:middle;font-size:11px}
+  .psi-blkrow button{all:unset;cursor:pointer;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:500;white-space:nowrap;
+    background:color-mix(in srgb,var(--psi-accent,#1a9fff) 18%,transparent);color:var(--psi-text,#fff)}
+  .psi-blkrow button:hover{background:color-mix(in srgb,var(--psi-accent,#1a9fff) 34%,transparent)}
+  #psi-blk button.x,.psi-blkrow button.x{background:rgba(255,255,255,.07);padding-left:8px;padding-right:8px}`;
   const fmtUntil = u => {
     const d = new Date(u * 1000), t = d.toLocaleTimeString(LANG === "en" ? "en-GB" : "sk-SK", {hour: "2-digit", minute: "2-digit"});
     return d.toDateString() === new Date().toDateString() ? t : (d.getDate() === new Date(Date.now() + 864e5).getDate() ? tr("zajtra ", "tomorrow ") : d.toLocaleDateString() + " ") + t;
   };
+  // tlačidlá pre jednu hru: „Blokovať“ → hneď vedľa „na 24 h / kým to nezruším / ✕“
+  const blkCtl = (appid, label) => BLK.open === appid
+    ? `<span class="q">${tr("Blokovať", "Block")}:</span><button data-blk="game" data-app="${appid}" data-h="24">${tr("na 24 h", "for 24 h")}</button>` +
+      `<button data-blk="game" data-app="${appid}" data-h="0">${tr("kým to nezruším", "until I undo it")}</button><button class="x" data-open="0" title="${tr("Zrušiť", "Cancel")}">✕</button>`
+    : `<button data-open="${appid}">🚫 ${label}</button>`;
+  function blkClick(e) {
+    const b = e.target.closest("button");
+    if (!b) return;
+    e.stopPropagation(); e.preventDefault();
+    if (b.dataset.open !== undefined) { BLK.open = +b.dataset.open; downloadBlockUI(); return; }
+    const bar = b.ownerDocument.getElementById("psi-blk");
+    b.disabled = true; b.textContent = "…";
+    blkSet(b.dataset.blk, +(b.dataset.app || 0), +(b.dataset.h || 0))
+      .catch(err => { const t = bar && bar.querySelector(".t"); t && (t.textContent = String(err.message || err)); });
+  }
+  const blkStop = e => e.stopPropagation();          // nech Steam nezačne ťahať riadok (presúvanie vo fronte)
   function downloadBlockUI() {
     const loc = window.MainWindowBrowserManager && MainWindowBrowserManager.m_lastLocation;
     if (!loc || !/^\/library\/downloads/.test(loc.pathname || "")) return;
@@ -1340,51 +1362,38 @@
     const allOn = s.all_until * 1000 > Date.now();
     const items = dlItems(), cur = items.find(x => x.active) || items.find(x => x.queue_index === 0 && !x.completed);
     const games = Object.keys(s.games || {}).filter(a => blkGameOn(s, a));
-    const choose = (key, label) => BLK.open === key
-      ? `<button data-blk="${key}" data-h="24">${tr("na 24 h", "for 24 h")}</button><button data-blk="${key}" data-h="0">${tr("kým to nezruším", "until I undo it")}</button>`
-      : `<button data-open="${key}">${label}</button>`;
     let html = allOn
       ? `<span class="t">⏸ ${tr("Sťahovanie je zastavené do", "Downloads are stopped until")} <b>${fmtUntil(s.all_until)}</b>. ${tr("Nič sa nestiahne ani neaktualizuje.", "Nothing will download or update.")}</span>` +
         `<button class="warn" data-blk="all_off">${tr("Zrušiť a sťahovať", "Resume downloads")}</button>`
       : `<span class="t">${tr("Nechceš teraz nič sťahovať?", "Don't want anything to download right now?")}</span>` +
         `<button data-blk="all" data-h="24">${tr("Zastaviť všetko na 24 h", "Stop everything for 24 h")}</button>` +
-        (cur && !blkGameOn(s, cur.appid) ? choose(cur.appid, tr(`Blokovať ${appName(cur.appid)}`, `Block ${appName(cur.appid)}`)) : "");
-    if (games.length) html += `<div class="chips">${games.map(a => `<span class="chip">🚫 ${appName(+a)} · ${s.games[a] ? tr("do ", "until ") + fmtUntil(s.games[a]) : tr("neaktualizuje sa", "won't update")}<button data-blk="game_off" data-app="${a}">${tr("Povoliť", "Allow")}</button></span>`).join("")}</div>`;
+        (cur && !blkGameOn(s, cur.appid) ? `<span class="g">${blkCtl(cur.appid, tr(`Blokovať ${appName(cur.appid)}`, `Block ${appName(cur.appid)}`))}</span>` : "");
+    if (games.length) html += `<div class="chips">${games.map(a => `<span class="chip">🚫 <b>${appName(+a)}</b> · ${s.games[a] ? tr("zablokovaná do ", "blocked until ") + fmtUntil(s.games[a]) : tr("zablokovaná, nesťahuje sa", "blocked, won't download")}<button data-blk="game_off" data-app="${a}">${tr("Povoliť", "Allow")}</button></span>`).join("")}</div>`;
     let bar = doc.getElementById("psi-blk");
     if (!bar || bar.parentElement !== page) {
       bar && bar.remove();
       bar = doc.createElement("div"); bar.id = "psi-blk";
-      bar.addEventListener("click", e => {
-        const b = e.target.closest("button");
-        if (!b) return;
-        e.stopPropagation();
-        if (b.dataset.open) { BLK.open = +b.dataset.open; downloadBlockUI(); return; }
-        const a = b.dataset.blk;
-        const appid = a === "game_off" ? +b.dataset.app : /^\d+$/.test(a) ? +a : 0;
-        blkSet(/^\d+$/.test(a) ? "game" : a, appid, +(b.dataset.h || 0)).catch(err => { bar.querySelector(".t") && (bar.querySelector(".t").textContent = String(err.message || err)); });
-      });
+      bar.addEventListener("click", blkClick);
       page.insertBefore(bar, page.firstChild);
     }
     bar.classList.toggle("on", allOn);
     if (bar.dataset.html !== html) { bar.dataset.html = html; bar.innerHTML = html; }
-    // tlačidlo „Blokovať“ pri hrách vo fronte
+    // „Blokovať“ pri hrách vo fronte – výber sa ukáže priamo v riadku
     const byName = new Map(items.filter(x => !x.completed && x !== cur).map(x => [appName(x.appid), x.appid]));
     for (const n of doc.querySelectorAll("._1bq4x9pa4-9RLY-dXWUZTp ._35eOQ6EeVHNV5HGBrJ1-Vu")) {
-      const appid = byName.get(n.textContent.trim());
-      if (!appid || n.offsetHeight === 0) continue;
-      let b = n.querySelector(".psi-blkbtn");
+      if (n.offsetHeight === 0) continue;
+      const own = [...n.childNodes].filter(c => !(c.classList && c.classList.contains("psi-blkrow"))).map(c => c.textContent).join("").trim();
+      const appid = byName.get(own);
+      let b = n.querySelector(".psi-blkrow");
+      if (!appid) { b && b.remove(); continue; }
       if (!b) {
-        b = doc.createElement("span"); b.className = "psi-blkbtn"; b.textContent = tr("Blokovať", "Block");
-        b.addEventListener("click", e => { e.stopPropagation(); e.preventDefault(); BLK.open = +b.dataset.app; downloadBlockUI(); bar.scrollIntoView({block: "nearest"}); });
+        b = doc.createElement("span"); b.className = "psi-blkrow";
+        b.addEventListener("click", blkClick);
+        for (const ev of ["pointerdown", "mousedown", "touchstart"]) b.addEventListener(ev, blkStop);
         n.appendChild(b);
       }
-      b.dataset.app = appid;
-    }
-    if (BLK.open && BLK.open !== (cur && cur.appid) && !html.includes(`data-blk="${BLK.open}"`)) {
-      // výber pre hru z frontu – ukáže sa v lište
-      const extra = `<span class="t">${tr("Blokovať", "Block")} <b>${appName(BLK.open)}</b>:</span>${choose(BLK.open, "")}<button data-open="0">${tr("Zrušiť", "Cancel")}</button>`;
-      const h2 = html + `<div class="chips">${extra}</div>`;
-      if (bar.dataset.html !== h2) { bar.dataset.html = h2; bar.innerHTML = h2; }
+      const h = blkGameOn(s, appid) ? `<span class="q">🚫 ${tr("zablokovaná", "blocked")}</span>` : blkCtl(appid, tr("Blokovať", "Block"));
+      if (b.dataset.html !== h) { b.dataset.html = h; b.innerHTML = h; }
     }
   }
 
@@ -1507,7 +1516,7 @@
       const panel = doc.getElementById("psi-settings");
       if (panel) { [...panel.parentElement.children].forEach(ch => { ch.style.display = ""; }); panel.remove(); }
       ["psi-tab", "psi-sep", "psi-style", "psi-lib", "psi-round", "psi-font", "psi-theme", "psi-extra", "psi-dl", "psi-dlinfo", "psi-blk", "psi-blkcss", "psi-millennium", "psi-custom"].forEach(id => { const e = doc.getElementById(id); e && e.remove(); });
-      doc.querySelectorAll(".psi-lib, .psi-libcard, .psi-blkbtn").forEach(e => e.remove());
+      doc.querySelectorAll(".psi-lib, .psi-libcard, .psi-blkrow").forEach(e => e.remove());
     }
   };
   // prvá verzia nemala __psiCleanup – jej prvky odstránime tu, nová verzia ich hneď nahradí
