@@ -3,7 +3,7 @@
  * UI: sekcia „PSI“ v Steam → Nastavenia (klon natívnej záložky + vlastný panel). */
 (function () {
   "use strict";
-  const VERSION = "1.72";
+  const VERSION = "1.74";
   if (window.__psiLoaded === VERSION) return;
   // staršia verzia (po aktualizácii PSI) – uprac jej UI a časovače
   try { window.__psiCleanup && window.__psiCleanup(); } catch (e) {}
@@ -1152,7 +1152,7 @@
     const enough = disk && disk.free != null ? disk.free > Math.max(0, need - (dl.bytes_in_progress || 0)) : null;
     const html = `<span>${tr("Stiahnuté", "Downloaded")} <b>${fmtGB(dl.bytes_in_progress)}</b> ${tr("z", "of")} <b>${fmtGB(dl.bytes_total)}</b></span>` +
       `<span>${tr("Zostáva", "Left")} <b>~ ${fmtETA(eta)}</b>${paused ? tr(" (pri poslednej rýchlosti)", " (at the last speed)") : speed ? ` · ${fmtGB(speed)}/s` : ""}</span>` +
-      (need ? `<span>Hra zaberie <b>${fmtGB(need)}</b></span>` : "") +
+      (need ? `<span>${tr("Hra zaberie", "Game size")} <b>${fmtGB(need)}</b></span>` : "") +
       (disk && disk.free != null ? `<span>${tr("Voľné na disku", "Free disk space")} <b style="color:${enough === false ? "#f87171" : "#dcdedf"}">${fmtGB(disk.free)}</b>${enough === false ? tr(" – nestačí!", " – not enough!") : ""}</span>` : "");
     if (!info) { info = doc.createElement("div"); info.id = "psi-dlinfo"; track.insertAdjacentElement("afterend", info); }
     if (info.innerHTML !== html) info.innerHTML = html;
@@ -1260,6 +1260,134 @@
     call("keep_awake", {on, name}).catch(() => {});
   }
 
+  /* ---------------- zablokovať sťahovanie: všetko na 24 h alebo jednu hru ----------------
+     Stav drží služba PSI (prežije reštart Steamu); tu sa len vynucuje cez Steam. */
+  const BLK = {s: null, t: 0, busy: false, open: 0};
+  async function blkState(force) {
+    if (force || !BLK.s || Date.now() - BLK.t > 60000) { BLK.s = await call("download_block"); BLK.t = Date.now(); }
+    return BLK.s;
+  }
+  async function blkSet(action, appid = 0, hours = 0) {
+    BLK.s = await call("set_download_block", {action, appid, hours}); BLK.t = Date.now();
+    if (action === "game_off" && appid) { try { SteamClient.Downloads.QueueAppUpdate(appid, dlClient()); } catch (e) {} }   // aktualizácia späť do frontu
+    BLK.open = 0;
+    downloadBlock().catch(() => {});
+    try { downloadBlockUI(); } catch (e) {}
+  }
+  const dlItems = () => {
+    let l = window.downloadsStore && downloadsStore.m_DownloadItems;
+    l = l && typeof l.values === "function" ? [...l.values()] : l ? Object.values(l) : [];
+    return (l.flat ? l.flat() : [].concat(...l)).filter(x => x && x.appid);
+  };
+  const dlOverview = () => {
+    let o = window.downloadsStore && downloadsStore.m_DownloadOverview;
+    return o && typeof o.values === "function" ? [...o.values()][0] : o && Object.values(o)[0];
+  };
+  const blkGameOn = (s, appid) => { const u = s && s.games && s.games[String(appid)]; return u !== undefined && (u === 0 || u * 1000 > Date.now()); };
+  const dlClient = () => { const o = window.downloadsStore && downloadsStore.m_DownloadOverview; return (o && typeof o.keys === "function" && [...o.keys()][0]) || "0"; };
+  const appName = id => { try { return (appStore.GetAppOverviewByAppID(id) || {}).display_name || String(id); } catch (e) { return String(id); } };
+  async function downloadBlock() {
+    if (BLK.busy) return;
+    BLK.busy = true;
+    try {
+      const s = await blkState(), D = SteamClient.Downloads, ov = dlOverview(), cid = dlClient();
+      if (s.all_until * 1000 > Date.now()) {
+        if (ov && !ov.paused) D.EnableAllDownloads(false, cid);
+        if (!s.paused_by_psi) { BLK.s = await call("set_download_block", {action: "paused"}); BLK.t = Date.now(); }
+      } else if (s.paused_by_psi) {                     // čas vypršal / zrušené → Steam sťahuje ďalej
+        D.EnableAllDownloads(true, cid);
+        BLK.s = await call("set_download_block", {action: "released"}); BLK.t = Date.now();
+      }
+      for (const it of dlItems()) {
+        if (it.completed || !blkGameOn(s, it.appid)) continue;
+        try { if (it.active) D.PauseAppUpdate(it.appid, cid); } catch (e) {}
+        try { D.RemoveFromDownloadList(it.appid, cid); } catch (e) {}
+        // Steam po odstránení prvej položky z frontu zastaví celé sťahovanie – ostatné hry nech idú ďalej
+        if (it.queue_index === 0 && !(s.all_until * 1000 > Date.now())) setTimeout(() => { const o = dlOverview(); try { o && o.paused && D.EnableAllDownloads(true, cid); } catch (e) {} }, 1500);
+      }
+    } finally { BLK.busy = false; }
+  }
+  const BLK_CSS = `
+  #psi-blk{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:10px 12px 2px;padding:10px 14px;border-radius:var(--psi-radius,12px);
+    background:color-mix(in srgb,var(--psi-panel-solid,#121c2c) 80%,#fff 5%);border:1px solid color-mix(in srgb,var(--psi-accent,#1a9fff) 22%,transparent);
+    font-size:12.5px;color:var(--psi-text2,#dcdedf)}
+  #psi-blk.on{border-color:color-mix(in srgb,#f59e0b 55%,transparent);background:color-mix(in srgb,#f59e0b 10%,var(--psi-panel-solid,#121c2c))}
+  #psi-blk .t{flex:1 1 220px;min-width:0}
+  #psi-blk .t b{color:var(--psi-text,#fff);font-weight:600}
+  #psi-blk button,.psi-blkbtn{all:unset;cursor:pointer;padding:5px 11px;border-radius:99px;font-size:12px;font-weight:500;white-space:nowrap;
+    background:color-mix(in srgb,var(--psi-accent,#1a9fff) 18%,transparent);color:var(--psi-text,#fff)}
+  #psi-blk button:hover,.psi-blkbtn:hover{background:color-mix(in srgb,var(--psi-accent,#1a9fff) 34%,transparent)}
+  #psi-blk button.warn{background:color-mix(in srgb,#f59e0b 28%,transparent)}
+  #psi-blk .chips{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px}
+  #psi-blk .chip{display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 10px;border-radius:99px;font-size:11.5px;
+    background:rgba(255,255,255,.06);color:var(--psi-mut,#8b929a)}
+  #psi-blk .chip button{padding:2px 8px;font-size:11px}
+  .psi-blkbtn{display:inline-block;margin-left:10px;padding:2px 9px;font-size:11px;vertical-align:middle;opacity:.8}
+  .psi-blkbtn:hover{opacity:1}`;
+  const fmtUntil = u => {
+    const d = new Date(u * 1000), t = d.toLocaleTimeString(LANG === "en" ? "en-GB" : "sk-SK", {hour: "2-digit", minute: "2-digit"});
+    return d.toDateString() === new Date().toDateString() ? t : (d.getDate() === new Date(Date.now() + 864e5).getDate() ? tr("zajtra ", "tomorrow ") : d.toLocaleDateString() + " ") + t;
+  };
+  function downloadBlockUI() {
+    const loc = window.MainWindowBrowserManager && MainWindowBrowserManager.m_lastLocation;
+    if (!loc || !/^\/library\/downloads/.test(loc.pathname || "")) return;
+    const s = BLK.s;
+    if (!s) { blkState().catch(() => {}); return; }
+    const doc = g_PopupManager.m_mapPopups.get("SP Desktop_uid0").m_popup.document;
+    const page = doc.querySelector("._1bq4x9pa4-9RLY-dXWUZTp");
+    if (!page) return;
+    if (!doc.getElementById("psi-blkcss")) { const st = doc.createElement("style"); st.id = "psi-blkcss"; st.textContent = BLK_CSS; doc.head.appendChild(st); }
+    const allOn = s.all_until * 1000 > Date.now();
+    const items = dlItems(), cur = items.find(x => x.active) || items.find(x => x.queue_index === 0 && !x.completed);
+    const games = Object.keys(s.games || {}).filter(a => blkGameOn(s, a));
+    const choose = (key, label) => BLK.open === key
+      ? `<button data-blk="${key}" data-h="24">${tr("na 24 h", "for 24 h")}</button><button data-blk="${key}" data-h="0">${tr("kým to nezruším", "until I undo it")}</button>`
+      : `<button data-open="${key}">${label}</button>`;
+    let html = allOn
+      ? `<span class="t">⏸ ${tr("Sťahovanie je zastavené do", "Downloads are stopped until")} <b>${fmtUntil(s.all_until)}</b>. ${tr("Nič sa nestiahne ani neaktualizuje.", "Nothing will download or update.")}</span>` +
+        `<button class="warn" data-blk="all_off">${tr("Zrušiť a sťahovať", "Resume downloads")}</button>`
+      : `<span class="t">${tr("Nechceš teraz nič sťahovať?", "Don't want anything to download right now?")}</span>` +
+        `<button data-blk="all" data-h="24">${tr("Zastaviť všetko na 24 h", "Stop everything for 24 h")}</button>` +
+        (cur && !blkGameOn(s, cur.appid) ? choose(cur.appid, tr(`Blokovať ${appName(cur.appid)}`, `Block ${appName(cur.appid)}`)) : "");
+    if (games.length) html += `<div class="chips">${games.map(a => `<span class="chip">🚫 ${appName(+a)} · ${s.games[a] ? tr("do ", "until ") + fmtUntil(s.games[a]) : tr("neaktualizuje sa", "won't update")}<button data-blk="game_off" data-app="${a}">${tr("Povoliť", "Allow")}</button></span>`).join("")}</div>`;
+    let bar = doc.getElementById("psi-blk");
+    if (!bar || bar.parentElement !== page) {
+      bar && bar.remove();
+      bar = doc.createElement("div"); bar.id = "psi-blk";
+      bar.addEventListener("click", e => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        e.stopPropagation();
+        if (b.dataset.open) { BLK.open = +b.dataset.open; downloadBlockUI(); return; }
+        const a = b.dataset.blk;
+        const appid = a === "game_off" ? +b.dataset.app : /^\d+$/.test(a) ? +a : 0;
+        blkSet(/^\d+$/.test(a) ? "game" : a, appid, +(b.dataset.h || 0)).catch(err => { bar.querySelector(".t") && (bar.querySelector(".t").textContent = String(err.message || err)); });
+      });
+      page.insertBefore(bar, page.firstChild);
+    }
+    bar.classList.toggle("on", allOn);
+    if (bar.dataset.html !== html) { bar.dataset.html = html; bar.innerHTML = html; }
+    // tlačidlo „Blokovať“ pri hrách vo fronte
+    const byName = new Map(items.filter(x => !x.completed && x !== cur).map(x => [appName(x.appid), x.appid]));
+    for (const n of doc.querySelectorAll("._1bq4x9pa4-9RLY-dXWUZTp ._35eOQ6EeVHNV5HGBrJ1-Vu")) {
+      const appid = byName.get(n.textContent.trim());
+      if (!appid || n.offsetHeight === 0) continue;
+      let b = n.querySelector(".psi-blkbtn");
+      if (!b) {
+        b = doc.createElement("span"); b.className = "psi-blkbtn"; b.textContent = tr("Blokovať", "Block");
+        b.addEventListener("click", e => { e.stopPropagation(); e.preventDefault(); BLK.open = +b.dataset.app; downloadBlockUI(); bar.scrollIntoView({block: "nearest"}); });
+        n.appendChild(b);
+      }
+      b.dataset.app = appid;
+    }
+    if (BLK.open && BLK.open !== (cur && cur.appid) && !html.includes(`data-blk="${BLK.open}"`)) {
+      // výber pre hru z frontu – ukáže sa v lište
+      const extra = `<span class="t">${tr("Blokovať", "Block")} <b>${appName(BLK.open)}</b>:</span>${choose(BLK.open, "")}<button data-open="0">${tr("Zrušiť", "Cancel")}</button>`;
+      const h2 = html + `<div class="chips">${extra}</div>`;
+      if (bar.dataset.html !== h2) { bar.dataset.html = h2; bar.innerHTML = h2; }
+    }
+  }
+
   async function windowWatchdog() {
     const pop = window.g_PopupManager && g_PopupManager.m_mapPopups.get("SP Desktop_uid0");
     const w = pop && pop.m_popup;
@@ -1357,6 +1485,8 @@
   const waveTimer = setInterval(() => { musicWaves().catch(e => { window.__psiWaveErr = String(e && e.stack || e); }); }, 1000);
   const awakeTimer = setInterval(() => { try { downloadKeepAwake(); } catch (e) {} }, 20000);
   setTimeout(() => { try { downloadKeepAwake(); } catch (e) {} }, 3000);
+  const blkTimer = setInterval(() => { downloadBlock().catch(() => {}); try { downloadBlockUI(); } catch (e) {} }, 3000);
+  setTimeout(() => { downloadBlock().catch(() => {}); }, 1500);
   window.__psiWave = WAVE;
   window.__psiCleanup = () => {
     active = false;
@@ -1370,13 +1500,14 @@
     clearInterval(wdTimer);
     clearInterval(waveTimer); wavesStop();
     clearInterval(awakeTimer);
+    clearInterval(blkTimer);
     for (const p of (window.g_PopupManager && g_PopupManager.m_mapPopups ? g_PopupManager.m_mapPopups.values() : [])) {
       const doc = p.m_popup && p.m_popup.document;
       if (!doc) continue;
       const panel = doc.getElementById("psi-settings");
       if (panel) { [...panel.parentElement.children].forEach(ch => { ch.style.display = ""; }); panel.remove(); }
-      ["psi-tab", "psi-sep", "psi-style", "psi-lib", "psi-round", "psi-font", "psi-theme", "psi-extra", "psi-dl", "psi-dlinfo", "psi-millennium", "psi-custom"].forEach(id => { const e = doc.getElementById(id); e && e.remove(); });
-      doc.querySelectorAll(".psi-lib, .psi-libcard").forEach(e => e.remove());
+      ["psi-tab", "psi-sep", "psi-style", "psi-lib", "psi-round", "psi-font", "psi-theme", "psi-extra", "psi-dl", "psi-dlinfo", "psi-blk", "psi-blkcss", "psi-millennium", "psi-custom"].forEach(id => { const e = doc.getElementById(id); e && e.remove(); });
+      doc.querySelectorAll(".psi-lib, .psi-libcard, .psi-blkbtn").forEach(e => e.remove());
     }
   };
   // prvá verzia nemala __psiCleanup – jej prvky odstránime tu, nová verzia ich hneď nahradí

@@ -169,6 +169,52 @@ def tr(sk: str, en: str) -> str:
     return en if ui_lang() == "en" else sk
 
 
+# Blocked downloads: "all" pauses every Steam download until a time; "games" keeps single games out
+# of the download queue (until a time, or 0 = until the user unblocks it). Steam itself does the
+# pausing – the Steam client script reads this state and applies it.
+def _block_clean(b) -> dict:
+    now = time.time()
+    b = b if isinstance(b, dict) else {}
+    games = {}
+    for k, v in (b.get("games") or {}).items():
+        try:
+            until = float(v)
+        except (TypeError, ValueError):
+            continue
+        if str(k).isdigit() and (until == 0 or until > now):
+            games[str(k)] = until
+    all_until = float(b.get("all_until") or 0)
+    return {"all_until": all_until if all_until > now else 0, "games": games,
+            "paused_by_psi": bool(b.get("paused_by_psi"))}
+
+
+def download_block() -> dict:
+    return {**_block_clean(config().get("download_block")), "now": time.time()}
+
+
+def set_download_block(action: str, appid: int = 0, hours: float = 0) -> dict:
+    hours = max(0.0, min(float(hours or 0), 24 * 365))
+
+    def fn(cfg):
+        b = _block_clean(cfg.get("download_block"))
+        if action == "all":
+            b["all_until"] = time.time() + (hours or 24) * 3600
+        elif action == "all_off":
+            b["all_until"] = 0
+        elif action == "game" and appid > 0:
+            b["games"][str(appid)] = time.time() + hours * 3600 if hours else 0
+        elif action == "game_off":
+            b["games"].pop(str(appid), None)
+        elif action in ("paused", "released"):          # Steam script: "I paused / resumed Steam"
+            b["paused_by_psi"] = action == "paused"
+        else:
+            raise ValueError(f"unknown action {action!r}")
+        cfg["download_block"] = b
+
+    CONFIG.update(fn)
+    return download_block()
+
+
 DEFAULT_THEME = {"accent": "#1a9fff", "panel": "#121c2c", "opacity": 0.62, "blur": 10, "radius": 12}
 
 

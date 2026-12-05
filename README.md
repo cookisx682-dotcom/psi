@@ -26,6 +26,8 @@ along the bottom of Steam. PSI reads the sound only while music plays and the St
 nothing is recorded.
 While Steam downloads or installs, PSI keeps the PC from going to sleep (the screen can still turn off),
 so big downloads finish overnight.
+When you don't want anything to download, the downloads page lets you stop everything for 24 hours,
+or block a single game so it stays out of the queue (for 24 hours or until you allow it again).
 Running games also get their real icon in the dock and taskbar instead of a blank one (PSI writes
 hidden `.desktop` entries with `StartupWMClass=steam_app_<appid>` for every installed game).
 

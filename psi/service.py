@@ -429,6 +429,15 @@ class Psi:
                     log.info("Sleep allowed again (no word from Steam)")
                     return
 
+    def download_block(self) -> dict:
+        return core.download_block()
+
+    def set_download_block(self, action: str, appid: int = 0, hours: float = 0) -> dict:
+        r = core.set_download_block(action, appid, hours)
+        if action not in ("paused", "released"):
+            log.info("Download block: %s %s %s", action, appid or "", hours or "")
+        return r
+
     def millennium_option(self, name: str, value: str) -> dict:
         from . import millennium as mi
         mi.set_option(str(name), str(value))
@@ -498,7 +507,7 @@ class Psi:
 BRIDGE_METHODS = {
     "shared": {"week", "wishlist", "deal", "protondb", "game", "linux", "tiers", "perf", "search", "companion_info", "me",
                "fonts", "font_css", "set_font", "upload_font",
-               "companion_qr", "features", "set_feature", "set_language", "millennium_option", "keep_awake", "new_pin", "theme", "set_theme", "disk", "save_library",
+               "companion_qr", "features", "set_feature", "set_language", "millennium_option", "keep_awake", "download_block", "set_download_block", "new_pin", "theme", "set_theme", "disk", "save_library",
                "millennium", "millennium_set", "millennium_patches", "millennium_install", "millennium_open",
                "custom_css", "set_custom_css"},
     "web": {"deal", "protondb", "game", "linux", "tiers", "perf", "week", "me", "features", "font_css", "theme", "custom_css"},
@@ -635,6 +644,8 @@ class Injector(threading.Thread):
                 result = fn(str(args.get("id", "")))
             elif method == "millennium_option":
                 result = fn(str(args.get("name", "")), str(args.get("value", "")))
+            elif method == "set_download_block":
+                result = fn(str(args.get("action", "")), int(args.get("appid") or 0), float(args.get("hours") or 0))
             elif method == "keep_awake":
                 result = fn(bool(args.get("on")), str(args.get("name", ""))[:80])
             elif method == "set_language":
