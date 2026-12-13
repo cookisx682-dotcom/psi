@@ -874,3 +874,92 @@ def wishlist_appids(steamid: str) -> list:
     ids = [int(i["appid"]) for i in items]
     CACHE.put("wishlist", steamid, ids)
     return ids
+
+
+# --------------------------------------------------------------------------- Profil: čo sa hodí
+
+POINTS_CLASSES = {3: "background", 13: "mini", 14: "frame", 15: "avatar"}
+ITEM_CDN = "https://shared.fastly.steamstatic.com/community_assets/images/"
+
+
+def _reward_items(classes: list, appids: list | None = None, count: int = 60, cursor: str = "") -> tuple:
+    q = {"community_item_classes": classes, "count": count, "language": "english", "sort": 2}
+    if appids:
+        q["appids"] = appids
+    if cursor:
+        q["cursor"] = cursor
+    d = http_json("https://api.steampowered.com/ILoyaltyRewardsService/QueryRewardItems/v1/",
+                  {"input_json": json.dumps(q)})
+    r = d.get("response", {})
+    return r.get("definitions", []), r.get("next_cursor", "")
+
+
+def _shop_item(x: dict) -> dict | None:
+    c = x.get("community_item_class")
+    if c not in POINTS_CLASSES or not x.get("active", True):
+        return None
+    data = x.get("community_item_data") or {}
+    app = x.get("appid")
+    # na farebný rozbor stačí najmenší dostupný obrázok
+    img = data.get("item_image_small") if c in (14,) else data.get("item_image_large")
+    img = img or data.get("item_image_large") or data.get("item_image_small")
+    if not img:
+        return None
+    show = data.get("item_image_small") if c in (14, 15) and data.get("item_image_small") else data.get("item_image_large")
+    return {
+        "defid": x.get("defid"), "appid": app, "kind": POINTS_CLASSES[c],
+        "title": data.get("item_title") or data.get("item_name") or "",
+        "cost": int(x.get("point_cost") or 0), "animated": bool(data.get("animated")),
+        "img": f"{ITEM_CDN}items/{app}/{img}", "show": f"{ITEM_CDN}items/{app}/{show or img}",
+        "url": f"https://store.steampowered.com/points/shop/app/{app}",
+    }
+
+
+def profile_style(steamid: str | None = None) -> dict:
+    """Vybavené položky profilu + kandidáti z Points Shopu (farby počíta stránka profilu)."""
+    sid = steamid or current_steamid()
+    if not sid:
+        return {"equipped": {}, "items": []}
+    hit = CACHE.get("profile_style", sid, 6 * 3600)
+    if hit is not None:
+        return hit
+    equipped = {}
+    try:
+        r = http_json("https://api.steampowered.com/IPlayerService/GetProfileItemsEquipped/v1/",
+                      {"steamid": sid}).get("response", {})
+        for key, kind in (("profile_background", "background"), ("mini_profile_background", "mini"),
+                          ("avatar_frame", "frame"), ("animated_avatar", "avatar")):
+            e = r.get(key) or {}
+            img = e.get("image_small") if kind in ("frame", "avatar") and e.get("image_small") else e.get("image_large")
+            if img:
+                equipped[kind] = {"appid": e.get("appid"), "title": e.get("item_title") or e.get("name") or "",
+                                  "img": ITEM_CDN + img, "file": img.rsplit("/", 1)[-1]}
+    except Exception:
+        pass
+    items, seen = [], set()
+
+    def add(defs):
+        for x in defs:
+            it = _shop_item(x)
+            if it and it["defid"] not in seen:
+                seen.add(it["defid"])
+                items.append(it)
+    try:
+        # položky z rovnakých hier ako tvoje pozadie/rámik – tie k sebe zvyčajne sedia najviac
+        apps = sorted({e["appid"] for e in equipped.values() if e.get("appid")})
+        if apps:
+            add(_reward_items(list(POINTS_CLASSES), apps, 100)[0])
+        sizes = {3: 40, 13: 60, 14: 60, 15: 60}
+        with _pool(4) as p:
+            for defs, _cur in p.map(lambda c: _reward_items([c], None, sizes[c]), sizes):
+                add(defs)
+    except Exception:
+        stale = CACHE.stale("profile_style", sid)
+        if stale:
+            return stale
+    files = {e["file"] for e in equipped.values()}
+    items = [i for i in items if i["img"].rsplit("/", 1)[-1] not in files and i["show"].rsplit("/", 1)[-1] not in files]
+    out = {"equipped": equipped, "items": items}
+    if items:
+        CACHE.put("profile_style", sid, out)
+    return out

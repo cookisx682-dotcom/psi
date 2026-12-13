@@ -18,6 +18,9 @@ collections.
 In the store, a game page shows the same Linux information, the price history, and a buy-now /
 wait hint. If a game won't run on Linux, you get a warning before you add it to the cart.
 Wishlist items get small rating badges, and KDE notifies you when one of them goes on sale.
+On your own profile, PSI suggests Points Shop items that match your look: it compares the colours of
+your avatar and profile background with backgrounds, mini-profile backgrounds, avatar frames and
+animated avatars from the shop, and shows the best matches.
 
 For the look, there are rounded corners, a theme editor (accent colour, panel colour, blur, corner
 radius), custom fonts, your own CSS, and Millennium themes (CSS only, their JavaScript never runs).

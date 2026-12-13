@@ -499,6 +499,9 @@ class Psi:
     def me(self) -> dict:
         return {"steamid": current_steamid()}
 
+    def profile_style(self) -> dict:
+        return core.profile_style()
+
 
 # ---------------------------------------------------------------------- CEF injector
 
@@ -509,8 +512,9 @@ BRIDGE_METHODS = {
                "fonts", "font_css", "set_font", "upload_font",
                "companion_qr", "features", "set_feature", "set_language", "millennium_option", "keep_awake", "download_block", "set_download_block", "new_pin", "theme", "set_theme", "disk", "save_library",
                "millennium", "millennium_set", "millennium_patches", "millennium_install", "millennium_open",
-               "custom_css", "set_custom_css"},
-    "web": {"deal", "protondb", "game", "linux", "tiers", "perf", "week", "me", "features", "font_css", "theme", "custom_css"},
+               "custom_css", "set_custom_css", "profile_style"},
+    "web": {"deal", "protondb", "game", "linux", "tiers", "perf", "week", "me", "features", "font_css", "theme", "custom_css",
+            "profile_style"},
 }
 
 
