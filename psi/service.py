@@ -548,7 +548,7 @@ class Injector(threading.Thread):
         return None
 
     def script(self, kind: str) -> str:
-        files = ["psi.js"] if kind == "shared" else ["store.js", "community.js"]
+        files = ["psi.js"] if kind == "shared" else ["colors.js", "store.js", "community.js", "points.js"]
         body = "\n;\n".join((INJECT / f).read_text(encoding="utf-8") for f in files)
         if kind == "web":
             # štýly sa aplikujú synchrónne hneď na začiatku stránky – bez čakania na most

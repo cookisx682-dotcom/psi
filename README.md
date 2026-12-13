@@ -23,7 +23,8 @@ your avatar and profile background with backgrounds, mini-profile backgrounds, a
 animated avatars from the shop, and shows the best matches. In *Edit Profile*, the background,
 mini-profile and frame pickers get a *Suggested* row with the items you already own that fit best,
 plus the best-matching shop items you don't own yet, each with a *Buy* button. Matching is by colour
-only, not by game.
+only, not by game. The Points Shop sidebar gets a *For You* page with the best colour matches
+across all four item types.
 
 For the look, there are rounded corners, a theme editor (accent colour, panel colour, blur, corner
 radius), custom fonts, your own CSS, and Millennium themes (CSS only, their JavaScript never runs).
