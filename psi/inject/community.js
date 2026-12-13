@@ -37,7 +37,39 @@
         ${w.badges.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${w.badges.map(b => `<span title="${esc(b.desc)}" style="padding:4px 10px;border-radius:99px;background:color-mix(in srgb,var(--psi-accent,#1a9fff) 16%,transparent);color:var(--psi-text,#fff)">${esc(b.icon)} ${esc(b.name)}</span>`).join("")}</div>` : ""}
       </div>`;
     col.prepend(box);
-    styleMatch(box).catch(e => console.warn("PSI profil:", e));
+    const lib = await libraryBox(box).catch(e => { console.warn("PSI knižnica:", e); return null; });
+    styleMatch(lib || box).catch(e => console.warn("PSI profil:", e));
+  }
+
+  /* ---------- Moja knižnica: cena všetkých hier a odohrané hodiny spolu ---------- */
+  async function libraryBox(after) {
+    const st = await window.__psiCall("library_stats");
+    if (!st || !st.games) return null;
+    const money = c => (c / 100).toLocaleString(LANG === "en" ? "en-US" : "sk-SK", {style: "currency", currency: st.currency || "EUR", maximumFractionDigits: 0});
+    const hours = Math.round(st.minutes / 60);
+    const maxTop = Math.max(1, ...st.top.map(t => t.minutes));
+    const big = (v, label, sub) => `<div style="flex:1;min-width:150px"><div style="font-size:30px;font-weight:600;line-height:1.1;color:var(--psi-text,#fff)">${v}</div>
+      <div style="color:var(--psi-text,#fff);font-size:13px;margin-top:2px">${label}</div><div style="color:var(--psi-mut,#8f98a0);font-size:12px">${sub}</div></div>`;
+    const box = document.createElement("div");
+    box.className = "profile_customization";
+    box.innerHTML = `<div class="profile_customization_header">${tr("Moja knižnica", "My library")}</div>
+      <div style="padding:14px;border-radius:var(--psi-radius,12px);background:color-mix(in srgb,var(--psi-accent,#1a9fff) 6%,transparent);border:1px solid color-mix(in srgb,var(--psi-accent,#1a9fff) 18%,transparent)">
+        <div style="display:flex;gap:18px;flex-wrap:wrap">
+          ${big(money(st.value_full), tr("stoja všetky tvoje hry", "is what all your games cost"),
+            st.value_now < st.value_full ? tr(`dnes v zľavách ${money(st.value_now)}`, `${money(st.value_now)} with today's discounts`) : tr("plné ceny v obchode", "full store prices"))}
+          ${big(hours.toLocaleString("sk-SK") + " h", tr("nahrané na všetkých hrách", "played across all games"),
+            tr(`to je ${(st.minutes / 1440).toFixed(1).replace(".", ",")} dní · ${st.played} z ${st.games} hier hraných`, `that's ${(st.minutes / 1440).toFixed(1)} days · ${st.played} of ${st.games} games played`))}
+          ${big(String(st.games), tr("hier v knižnici", "games in library"), tr(`${st.paid} platených · ${st.free} zadarmo`, `${st.paid} paid · ${st.free} free`))}
+        </div>
+        ${st.top.length ? `<div style="margin-top:14px;display:grid;gap:6px">${st.top.map(t => `
+          <div style="display:flex;align-items:center;gap:10px;font-size:12px">
+            <div style="width:150px;color:var(--psi-text,#fff);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.name)}</div>
+            <div style="flex:1;height:8px;border-radius:99px;background:rgba(255,255,255,.08)"><div style="height:100%;border-radius:99px;width:${Math.max(3, t.minutes / maxTop * 100)}%;background:var(--psi-accent,#1a9fff)"></div></div>
+            <div style="width:110px;text-align:right;color:var(--psi-mut,#8f98a0)">${Math.round(t.minutes / 60).toLocaleString("sk-SK")} h · ${Math.round(t.minutes / st.minutes * 100)} %</div>
+          </div>`).join("")}</div>` : ""}
+      </div>`;
+    after.after(box);
+    return box;
   }
 
   /* ---------- Hodí sa k tvojmu profilu: farby avatara a pozadia vs. položky z Points Shopu ---------- */

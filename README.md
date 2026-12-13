@@ -18,7 +18,9 @@ collections.
 In the store, a game page shows the same Linux information, the price history, and a buy-now /
 wait hint. If a game won't run on Linux, you get a warning before you add it to the cart.
 Wishlist items get small rating badges, and KDE notifies you when one of them goes on sale.
-On your own profile, PSI suggests Points Shop items that match your look: it compares the colours of
+On your own profile, a *My library* box shows what all your games cost at today's full store prices
+(and with current discounts), how many hours you have played across all of them, and your top three
+games. PSI also suggests Points Shop items that match your look: it compares the colours of
 your avatar and profile background with backgrounds, mini-profile backgrounds, avatar frames and
 animated avatars from the shop, and shows the best matches. In *Edit Profile*, the background,
 mini-profile and frame pickers get a *Suggested* row with the items you already own that fit best,

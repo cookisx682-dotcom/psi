@@ -502,6 +502,34 @@ class Psi:
     def profile_style(self) -> dict:
         return core.profile_style()
 
+    def library_stats(self) -> dict:
+        return self._cached("library_stats", 3600, self._library_stats)
+
+    def _library_stats(self) -> dict:
+        """Koľko stoja všetky tvoje hry (dnešné plné ceny v obchode) a koľko hodín máš spolu."""
+        lib = core.read_json(core.DATA_DIR / "library.json", {}).get("apps") or []
+        if not lib:
+            return {"games": 0}
+        store = SteamStore.items([a["appid"] for a in lib])
+        full = now = paid = free = 0
+        fmt = ""
+        for a in lib:
+            st = store.get(a["appid"]) or {}
+            if st.get("is_free"):
+                free += 1
+            elif st.get("price_full"):
+                paid += 1
+                full += st["price_full"]
+                now += st.get("price") or st["price_full"]
+                fmt = fmt or st.get("price_full_fmt") or ""
+        cur = "EUR" if "€" in fmt else "GBP" if "£" in fmt else "USD" if "$" in fmt else "EUR"
+        minutes = sum(int(a.get("playtime") or 0) for a in lib)
+        top = sorted((a for a in lib if a.get("playtime")), key=lambda a: -a["playtime"])[:3]
+        return {"games": len(lib), "paid": paid, "free": free, "value_full": full, "value_now": now, "currency": cur,
+                "minutes": minutes, "played": sum(1 for a in lib if a.get("playtime")),
+                "top": [{"appid": a["appid"], "name": a.get("name") or (store.get(a["appid"]) or {}).get("name", ""),
+                         "minutes": a["playtime"]} for a in top]}
+
 
 # ---------------------------------------------------------------------- CEF injector
 
@@ -512,9 +540,9 @@ BRIDGE_METHODS = {
                "fonts", "font_css", "set_font", "upload_font",
                "companion_qr", "features", "set_feature", "set_language", "millennium_option", "keep_awake", "download_block", "set_download_block", "new_pin", "theme", "set_theme", "disk", "save_library",
                "millennium", "millennium_set", "millennium_patches", "millennium_install", "millennium_open",
-               "custom_css", "set_custom_css", "profile_style"},
+               "custom_css", "set_custom_css", "profile_style", "library_stats"},
     "web": {"deal", "protondb", "game", "linux", "tiers", "perf", "week", "me", "features", "font_css", "theme", "custom_css",
-            "profile_style"},
+            "profile_style", "library_stats"},
 }
 
 
