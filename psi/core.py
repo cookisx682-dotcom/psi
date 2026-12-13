@@ -911,7 +911,7 @@ def _shop_item(x: dict) -> dict | None:
         "title": data.get("item_title") or data.get("item_name") or "",
         "cost": int(x.get("point_cost") or 0), "animated": bool(data.get("animated")),
         "img": f"{ITEM_CDN}items/{app}/{img}", "show": f"{ITEM_CDN}items/{app}/{show or img}",
-        "url": f"https://store.steampowered.com/points/shop/app/{app}",
+        "url": f"https://store.steampowered.com/points/shop/app/{app}/reward/{x.get('defid')}",
     }
 
 
@@ -920,7 +920,7 @@ def profile_style(steamid: str | None = None) -> dict:
     sid = steamid or current_steamid()
     if not sid:
         return {"equipped": {}, "items": []}
-    hit = CACHE.get("profile_style", sid, 6 * 3600)
+    hit = CACHE.get("profile_style2", sid, 6 * 3600)
     if hit is not None:
         return hit
     equipped = {}
@@ -945,16 +945,20 @@ def profile_style(steamid: str | None = None) -> dict:
                 seen.add(it["defid"])
                 items.append(it)
     try:
-        # položky z rovnakých hier ako tvoje pozadie/rámik – tie k sebe zvyčajne sedia najviac
-        apps = sorted({e["appid"] for e in equipped.values() if e.get("appid")})
-        if apps:
-            add(_reward_items(list(POINTS_CLASSES), apps, 100)[0])
-        sizes = {3: 40, 13: 60, 14: 60, 15: 60}
+        # vyberá sa len podľa farby – nie podľa hry; preto čo najpestrejšia vzorka z obchodu
+        def fetch(c):
+            got, cur = [], ""
+            for _ in range(2):
+                defs, cur = _reward_items([c], None, 60, cur)
+                got += defs
+                if not cur:
+                    break
+            return got
         with _pool(4) as p:
-            for defs, _cur in p.map(lambda c: _reward_items([c], None, sizes[c]), sizes):
+            for defs in p.map(fetch, list(POINTS_CLASSES)):
                 add(defs)
     except Exception:
-        stale = CACHE.stale("profile_style", sid)
+        stale = CACHE.stale("profile_style2", sid)
         if stale:
             return stale
     avatar = ""
@@ -969,5 +973,5 @@ def profile_style(steamid: str | None = None) -> dict:
     items = [i for i in items if i["img"].rsplit("/", 1)[-1] not in files and i["show"].rsplit("/", 1)[-1] not in files]
     out = {"equipped": equipped, "items": items, "avatar": avatar}
     if items:
-        CACHE.put("profile_style", sid, out)
+        CACHE.put("profile_style2", sid, out)
     return out

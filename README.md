@@ -21,7 +21,9 @@ Wishlist items get small rating badges, and KDE notifies you when one of them go
 On your own profile, PSI suggests Points Shop items that match your look: it compares the colours of
 your avatar and profile background with backgrounds, mini-profile backgrounds, avatar frames and
 animated avatars from the shop, and shows the best matches. In *Edit Profile*, the background,
-mini-profile and frame pickers get a *Suggested* row with the items you already own that fit best.
+mini-profile and frame pickers get a *Suggested* row with the items you already own that fit best,
+plus the best-matching shop items you don't own yet, each with a *Buy* button. Matching is by colour
+only, not by game.
 
 For the look, there are rounded corners, a theme editor (accent colour, panel colour, blur, corner
 radius), custom fonts, your own CSS, and Millennium themes (CSS only, their JavaScript never runs).

@@ -125,7 +125,6 @@
     const look = merge(avP, bgP);
     if (!look.length) { box.remove(); return; }
     const swatch = p => (p || []).slice(0, 4).map(c => `<span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:${c.hex};margin-right:3px;vertical-align:middle;box-shadow:0 0 0 1px rgba(255,255,255,.15)"></span>`).join("");
-    const apps = new Set(Object.values(eq).map(e => e.appid));
 
     let done = 0;
     const scored = [];
@@ -136,7 +135,6 @@
           // pozadie má ladiť s avatarom (a rámikom), ostatné s celým profilom
           const target = it.kind === "background" ? merge(avP, frameP) : look;
           let sc = match(p, target.length ? target : look);
-          if (apps.has(it.appid)) sc = Math.min(100, sc + 8);
           scored.push({...it, sc, pal: p});
         }
       } catch (e) {}
@@ -169,7 +167,7 @@
     if (!sec || !["background", "minibackground", "avatar", "miniprofile", "favoritegroup"].includes(sec) || editBusy) return;
     // mriežka vlastnených položiek: prvok, ktorého deti sú dlaždice s obrázkom a názvom
     const grid = [...document.querySelectorAll('[role="button"]')].map(b => b.parentElement)
-      .find(g => g && g.childElementCount >= 2 && [...g.children].every(c => c.querySelector("img")));
+      .find(g => g && !g.closest("#psi-suggest") && g.childElementCount >= 2 && [...g.children].every(c => c.querySelector("img")));
     if (!grid) return;
     const tiles = [...grid.children];
     const sig = sec + ":" + tiles.map(t => t.querySelector("img").src).join("|");
@@ -203,11 +201,10 @@
       grid.querySelectorAll(".psi-sug-badge").forEach(b => b.remove());
       const top = scored.filter(x => x.sc >= 55).sort((a, b) => b.sc - a.sc).slice(0, 3);
       grid.dataset.psiSig = sig;
-      if (!top.length) return;
       const box = document.createElement("div");
       box.id = "psi-suggest";
       box.style.cssText = "margin:0 0 14px;padding:14px 16px;border-radius:var(--psi-radius,10px);background:color-mix(in srgb,var(--psi-accent,#1a9fff) 8%,transparent);border:1px solid color-mix(in srgb,var(--psi-accent,#1a9fff) 25%,transparent)";
-      box.innerHTML = `<div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--psi-accent,#1a9fff);margin-bottom:10px">★ ${tr("Navrhované k tvojmu avataru", "Suggested for your avatar")}</div>
+      box.innerHTML = !top.length ? "" : `<div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--psi-accent,#1a9fff);margin-bottom:10px">★ ${tr("Navrhované z tvojich vecí", "Suggested from your items")}</div>
         <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">${top.map((x, i) => `
           <div data-i="${i}" role="button" tabindex="0" style="cursor:pointer;border-radius:8px;overflow:hidden;background:rgba(0,0,0,.25);outline:2px solid transparent;transition:outline-color .15s">
             <img src="${esc(x.img)}" style="width:100%;aspect-ratio:252/160;object-fit:cover;display:block">
@@ -223,6 +220,7 @@
         el.onclick = () => { x.t.scrollIntoView({block: "center", behavior: "smooth"}); x.t.click(); };
       });
       grid.before(box);
+      shopRow(box, sec, target, tiles).catch(e => console.warn("PSI obchod:", e));
       top.forEach(x => {
         const b = document.createElement("div");
         b.className = "psi-sug-badge";
@@ -232,6 +230,41 @@
         label.after(b);
       });
     } finally { editBusy = false; }
+  }
+
+  // Z Points Shopu: veci, ktoré ešte nemáš, s tlačidlom Kúpiť
+  async function shopRow(box, sec, target, tiles) {
+    const kinds = {background: ["background"], minibackground: ["mini"], avatar: ["frame", "avatar"], miniprofile: ["mini"]}[sec];
+    if (!kinds || !editSt) return;
+    const owned = new Set(tiles.map(t => (t.innerText || "").split("\n")[0].trim().toLowerCase()));
+    const cand = editSt.items.filter(i => kinds.includes(i.kind) && !owned.has(i.title.trim().toLowerCase()));
+    if (!cand.length) return;
+    const row = document.createElement("div");
+    row.style.cssText = "margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.08)";
+    row.innerHTML = `<div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--psi-accent,#1a9fff);margin-bottom:10px">🛒 ${tr("Z Points Shopu – ešte ich nemáš", "From the Points Shop – you don't have these yet")}</div>
+      <div class="psi-shop-st" style="color:var(--psi-mut,#8f98a0);font-size:12px">${tr("Hľadám podobné farby v obchode…", "Looking for matching colours in the shop…")}</div>`;
+    box.appendChild(row);
+    const st = row.querySelector(".psi-shop-st");
+    const scored = [];
+    let done = 0;
+    await pool(cand, 6, async it => {
+      const p = await palette(it.img).catch(() => null);
+      if (p) scored.push({...it, sc: match(p, target)});
+      if (++done % 10 === 0) st.textContent = tr(`Hľadám podobné farby v obchode… ${done}/${cand.length}`, `Looking for matching colours… ${done}/${cand.length}`);
+    });
+    savePal();
+    const top = scored.sort((a, b) => b.sc - a.sc).slice(0, 3);
+    if (!top.length) { row.remove(); return; }
+    const sq = sec === "avatar";
+    st.outerHTML = `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">${top.map(x => `
+      <div style="border-radius:8px;overflow:hidden;background:rgba(0,0,0,.25);display:flex;flex-direction:column">
+        <div style="aspect-ratio:${sq ? "1" : "252/160"};background:#0b0e13 center/${x.kind === "frame" ? "contain" : "cover"} no-repeat url('${esc(x.show)}')"></div>
+        <div style="padding:6px 8px;display:flex;justify-content:space-between;gap:6px">
+          <div style="min-width:0"><div style="color:#fff;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.title)}</div>
+          <div style="color:var(--psi-mut,#8f98a0);font-size:11px">${x.cost.toLocaleString()} ${tr("bodov", "points")}</div></div>
+          <div style="color:var(--psi-accent,#1a9fff);font-size:12px;white-space:nowrap">${x.sc} %</div></div>
+        <a href="${esc(x.url)}" style="margin:0 8px 8px;padding:6px 0;border-radius:6px;text-align:center;font-size:13px;color:#fff;text-decoration:none;background:linear-gradient(90deg,#47bfff,#1a44c2)">${tr("Kúpiť", "Buy")}</a>
+      </div>`).join("")}</div>`;
   }
 
   if (/\/edit(\/|$)/.test(location.pathname)) {
