@@ -958,6 +958,9 @@ def main() -> None:
     from . import icons
     threading.Thread(target=icons.loop, args=(lambda: core.features().get("dock_icons", True),),
                      daemon=True, name="psi-icons").start()
+    from . import artwork
+    threading.Thread(target=artwork.loop, args=(lambda: core.features().get("upscale_art", True),),
+                     daemon=True, name="psi-artwork").start()
     inj = Injector(psi)
     inj.start()
     bw = BrowserWatch(inj)

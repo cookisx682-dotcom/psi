@@ -3,7 +3,7 @@
  * UI: sekcia „PSI“ v Steam → Nastavenia (klon natívnej záložky + vlastný panel). */
 (function () {
   "use strict";
-  const VERSION = "1.77";
+  const VERSION = "1.78";
   if (window.__psiLoaded === VERSION) return;
   // staršia verzia (po aktualizácii PSI) – uprac jej UI a časovače
   try { window.__psiCleanup && window.__psiCleanup(); } catch (e) {}
@@ -149,6 +149,7 @@
     ["store", tr("ProtonDB a zľavy v obchode", "ProtonDB and prices in the store"), tr("Na stránke hry: medaila, odpočet konca zľavy, odhad zľavy a odporúčanie kúp/počkaj.", "On game pages: the medal, sale countdown, expected discount and a buy / wait hint.")],
     ["community", tr("Vitrína „Môj týždeň“", "“My week” showcase"), tr("Na tvojom Steam profile: hodiny, hra týždňa a odznaky. Vidíš ju len ty.", "On your Steam profile: hours played, game of the week and badges. Only you can see it.")],
     ["keep_awake_download", tr("Neuspať PC počas sťahovania", "Stay awake while downloading"), tr("Kým Steam sťahuje alebo inštaluje, počítač sa neuspí (obrazovka sa vypnúť môže). Po dokončení sa uspávanie vráti.", "While Steam downloads or installs, the PC won't go to sleep (the screen can still turn off). Sleep works again once it finishes.")],
+    ["upscale_art", tr("Ostré vlastné obrázky", "Sharp custom artwork"), tr("Keď hre nastavíš vlastný banner, obal alebo logo v nízkom rozlíšení, PSI ho zväčší cez AI (waifu2x), aby nebol rozmazaný. Originál sa odloží.", "When you set a low-resolution custom banner, cover or logo for a game, PSI upscales it with AI (waifu2x) so it isn't blurry. The original is kept.")],
     ["music_waves", tr("Vlnky pri hudbe", "Music waves"), tr("Keď hrá hudba (Spotify a pod.), v spodnej časti Steamu sa vlnia vlnky vo farbe témy podľa rytmu.", "While music plays (Spotify etc.), waves in your theme colour move to the beat along the bottom of Steam.")],
     ["dock_icons", tr("Ikony hier v doku", "Game icons in the dock"), tr("Spustená hra má v doku a paneli úloh svoju ikonu namiesto prázdnej. Pre všetky nainštalované hry, v menu aplikácií sa neukážu.", "A running game shows its own icon in the dock and taskbar instead of a blank one. For every installed game; they don't appear in the app menu.")],
     ["companion_lan", tr("Companion pre mobil", "Companion for your phone"), tr("Prístup z telefónu v domácej Wi-Fi. Na tomto PC beží Companion vždy.", "Access from your phone on home Wi-Fi. On this PC the Companion always runs.")],

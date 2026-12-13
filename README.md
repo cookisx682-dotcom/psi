@@ -38,6 +38,9 @@ While Steam downloads or installs, PSI keeps the PC from going to sleep (the scr
 so big downloads finish overnight.
 When you don't want anything to download, the downloads page lets you stop everything for 24 hours,
 or block a single game so it stays out of the queue (for 24 hours or until you allow it again).
+Custom artwork you set for a game (banner, cover, logo) that is too small for the library is upscaled
+with AI by `waifu2x-ncnn-vulkan` if it is installed, so it stays sharp; the original goes to
+`grid/psi-original/`.
 Running games also get their real icon in the dock and taskbar instead of a blank one (PSI writes
 hidden `.desktop` entries with `StartupWMClass=steam_app_<appid>` for every installed game).
 
