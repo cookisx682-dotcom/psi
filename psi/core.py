@@ -957,9 +957,17 @@ def profile_style(steamid: str | None = None) -> dict:
         stale = CACHE.stale("profile_style", sid)
         if stale:
             return stale
+    avatar = ""
+    try:
+        req = urllib.request.Request(f"https://steamcommunity.com/profiles/{sid}/?xml=1", headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            m = re.search(rb"<avatarFull><!\[CDATA\[([^\]]+)\]\]>", r.read())
+        avatar = m.group(1).decode() if m else ""
+    except Exception:
+        pass
     files = {e["file"] for e in equipped.values()}
     items = [i for i in items if i["img"].rsplit("/", 1)[-1] not in files and i["show"].rsplit("/", 1)[-1] not in files]
-    out = {"equipped": equipped, "items": items}
+    out = {"equipped": equipped, "items": items, "avatar": avatar}
     if items:
         CACHE.put("profile_style", sid, out)
     return out

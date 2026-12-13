@@ -3,7 +3,7 @@
   const LANG = ((window.__PSI_BOOT || {}).features || {}).lang || (/^(sk|cs)/.test(document.documentElement.lang || "") ? "sk" : "en");
   const tr = (sk, en) => LANG === "en" ? en : sk;
   "use strict";
-  if (location.hostname !== "steamcommunity.com" || !/^\/(id|profiles)\/[^/]+\/?$/.test(location.pathname)) return;
+  if (location.hostname !== "steamcommunity.com" || !/^\/(id|profiles)\/[^/]+(\/edit(\/.*)?)?\/?$/.test(location.pathname)) return;
   if (window.__psiCommunity || !window.__psiCall) return;
   window.__psiCommunity = true;
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -60,14 +60,14 @@
       const im = new Image(); im.crossOrigin = "anonymous"; im.decoding = "async";
       const t = setTimeout(() => no(new Error("timeout")), 10000);
       im.onload = () => { clearTimeout(t); ok(im); }; im.onerror = () => { clearTimeout(t); no(new Error("img")); };
-      // fastly CDN posiela CORS hlavičky, akamai nie – inak by sa obrázok nedal prečítať
-      im.src = url.replace(/^https?:\/\/(avatars|cdn|community|shared)\.(akamai|cloudflare)\.steamstatic\.com\/steamcommunity\/public\/images\//, "https://shared.fastly.steamstatic.com/community_assets/images/")
+      // fastly CDN posiela CORS hlavičky, akamai a economy/ nie – inak by sa obrázok nedal prečítať
+      im.src = url.replace(/^https?:\/\/community\.[a-z]+\.steamstatic\.com\/economy\/[a-z]+\/(items\/[^?]+).*$/, "https://shared.fastly.steamstatic.com/community_assets/images/$1").replace(/^https?:\/\/(avatars|cdn|community|shared)\.(akamai|cloudflare)\.steamstatic\.com\/steamcommunity\/public\/images\//, "https://shared.fastly.steamstatic.com/community_assets/images/")
         .replace(/^https?:\/\/avatars\.[a-z]+\.steamstatic\.com\//, "https://avatars.fastly.steamstatic.com/");
     });
   }
   // 4 hlavné farby (k-means v Lab) s váhami + hex na zobrazenie
   async function palette(url) {
-    const key = url.split("/").pop();
+    const key = url.split("?")[0].split("/").pop();
     if (palCache[key]) return palCache[key];
     const im = await loadImg(url);
     const c = document.createElement("canvas"); c.width = c.height = 28;
@@ -160,6 +160,87 @@
     body.innerHTML = `<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--psi-mut,#8f98a0);font-size:12px">
         ${avP ? `<span>${tr("Avatar", "Avatar")} ${swatch(avP)}</span>` : ""}${bgP ? `<span>${tr("Pozadie", "Background")} ${swatch(bgP)}</span>` : ""}
         <span style="flex:1;min-width:160px">${tr("Vybrané z Points Shopu podľa farieb tvojho avatara a pozadia.", "Picked from the Points Shop by your avatar and background colours.")}</span></div>${sections}`;
+  }
+  /* ---------- Upraviť profil: „Navrhované“ vo výbere pozadia, mini-profilu, rámika… ---------- */
+  let editBusy = false, editSt = null, editLook = null;
+  async function editSuggest() {
+    const m = location.pathname.match(/\/edit\/([a-z]+)/);
+    const sec = m && m[1];
+    if (!sec || !["background", "minibackground", "avatar", "miniprofile", "favoritegroup"].includes(sec) || editBusy) return;
+    // mriežka vlastnených položiek: prvok, ktorého deti sú dlaždice s obrázkom a názvom
+    const grid = [...document.querySelectorAll('[role="button"]')].map(b => b.parentElement)
+      .find(g => g && g.childElementCount >= 2 && [...g.children].every(c => c.querySelector("img")));
+    if (!grid) return;
+    const tiles = [...grid.children];
+    const sig = sec + ":" + tiles.map(t => t.querySelector("img").src).join("|");
+    if (grid.dataset.psiSig === sig && document.getElementById("psi-suggest")) return;
+    editBusy = true;
+    try {
+      if (!editSt) {
+        editSt = await window.__psiCall("profile_style").catch(() => null);
+        if (!editSt) return;
+        const eq = editSt.equipped || {};
+        const domAv = [...document.querySelectorAll("img")].map(i => i.src).find(u => /avatars\.[a-z]+\.steamstatic\.com\/[0-9a-f]+_full\./.test(u));
+        const [av, bg, fr] = await Promise.all([editSt.avatar || domAv, eq.background && eq.background.img, eq.frame && eq.frame.img]
+          .map(u => u ? palette(u).catch(() => null) : null));
+        editLook = {av, bg, fr};
+      }
+      const {av, bg, fr} = editLook;
+      // pozadie má sedieť k avataru (a rámiku); rámik/avatar k pozadiu; mini-profil ku všetkému
+      const target = sec === "background" ? merge(av, fr) : sec === "avatar" ? merge(bg, av) : merge(av, bg);
+      if (!target.length) return;
+      const scored = [];
+      await pool(tiles, 4, async t => {
+        const img = t.querySelector("img");
+        if (!img || /^data:/.test(img.src)) return;
+        const p = await palette(img.src).catch(() => null);
+        if (p) scored.push({t, sc: match(p, target), img: img.src,
+          name: (t.innerText || "").split("\n")[0], sub: (t.innerText || "").split("\n")[1] || ""});
+      });
+      savePal();
+      const cur = document.getElementById("psi-suggest");
+      cur && cur.remove();
+      grid.querySelectorAll(".psi-sug-badge").forEach(b => b.remove());
+      const top = scored.filter(x => x.sc >= 55).sort((a, b) => b.sc - a.sc).slice(0, 3);
+      grid.dataset.psiSig = sig;
+      if (!top.length) return;
+      const box = document.createElement("div");
+      box.id = "psi-suggest";
+      box.style.cssText = "margin:0 0 14px;padding:14px 16px;border-radius:var(--psi-radius,10px);background:color-mix(in srgb,var(--psi-accent,#1a9fff) 8%,transparent);border:1px solid color-mix(in srgb,var(--psi-accent,#1a9fff) 25%,transparent)";
+      box.innerHTML = `<div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--psi-accent,#1a9fff);margin-bottom:10px">★ ${tr("Navrhované k tvojmu avataru", "Suggested for your avatar")}</div>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">${top.map((x, i) => `
+          <div data-i="${i}" role="button" tabindex="0" style="cursor:pointer;border-radius:8px;overflow:hidden;background:rgba(0,0,0,.25);outline:2px solid transparent;transition:outline-color .15s">
+            <img src="${esc(x.img)}" style="width:100%;aspect-ratio:252/160;object-fit:cover;display:block">
+            <div style="padding:6px 8px;display:flex;justify-content:space-between;gap:6px">
+              <div style="min-width:0"><div style="color:#fff;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.name)}</div>
+              <div style="color:var(--psi-mut,#8f98a0);font-size:11px;font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.sub)}</div></div>
+              <div style="color:var(--psi-accent,#1a9fff);font-size:12px;white-space:nowrap">${x.sc} %</div></div></div>`).join("")}</div>
+        <div style="margin-top:8px;font-size:11px;color:var(--psi-mut,#8f98a0)">${tr("Z tvojich vecí, podľa farieb avatara a pozadia. Klikni a potom ulož.", "From your items, by your avatar and background colours. Click, then save.")}</div>`;
+      box.querySelectorAll("[data-i]").forEach(el => {
+        const x = top[+el.dataset.i];
+        el.onmouseenter = () => el.style.outlineColor = "var(--psi-accent,#1a9fff)";
+        el.onmouseleave = () => el.style.outlineColor = "transparent";
+        el.onclick = () => { x.t.scrollIntoView({block: "center", behavior: "smooth"}); x.t.click(); };
+      });
+      grid.before(box);
+      top.forEach(x => {
+        const b = document.createElement("div");
+        b.className = "psi-sug-badge";
+        b.textContent = "★ " + tr("Navrhované", "Suggested");
+        b.style.cssText = "display:inline-block;margin-top:4px;padding:1px 8px;border-radius:99px;font-size:11px;font-style:normal;background:var(--psi-accent,#1a9fff);color:#fff;pointer-events:none";
+        const label = [...x.t.querySelectorAll("div")].reverse().find(d => d.childElementCount === 0 && d.textContent.trim()) || x.t;
+        label.after(b);
+      });
+    } finally { editBusy = false; }
+  }
+
+  if (/\/edit(\/|$)/.test(location.pathname)) {
+    let tm = 0;
+    const kick = () => { clearTimeout(tm); tm = setTimeout(() => editSuggest().catch(e => console.warn("PSI navrhované:", e)), 400); };
+    new MutationObserver(muts => { if (muts.some(m => ![...m.addedNodes, ...m.removedNodes].every(n => n.nodeType === 1 && (n.id === "psi-suggest" || n.classList?.contains("psi-sug-badge"))))) kick(); })
+      .observe(document.documentElement, {childList: true, subtree: true});
+    kick();
+    return;
   }
   document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", mount) : mount();
 })();
