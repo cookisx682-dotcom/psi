@@ -773,6 +773,16 @@ class BrowserWatch(threading.Thread):
         if method in ("Target.targetCreated", "Target.targetInfoChanged"):
             ti = params.get("targetInfo") or {}
             tid = ti.get("targetId")
+            if tid and not self.wanted(ti):
+                # Pri štarte Steamu je SharedJSContext chvíľu prázdna stránka bez názvu –
+                # keď sa ukáže, čo to je, prestane sa brať ako webová stránka.
+                with self.lock:
+                    info = self.targets.pop(tid, None)
+                    if info:
+                        self.web_sids.discard(info.get("sid"))
+                if info and info.get("sid"):
+                    self.pool.submit(self.detach, s, info["sid"], ti)
+                return
             if tid and self.wanted(ti):
                 with self.lock:
                     if tid in self.targets:
@@ -805,6 +815,13 @@ class BrowserWatch(threading.Thread):
             log.debug("attach %s: %s", ti.get("url"), e)
             with self.lock:
                 self.targets.pop(tid, None)
+
+    def detach(self, s: cdp.Session, sid: str, ti: dict) -> None:
+        try:
+            s.call("Target.detachFromTarget", {"sessionId": sid})
+            log.info("PSI odpojené od %s (nie je to webová stránka)", ti.get("title") or ti.get("url", "")[:70])
+        except Exception:
+            pass
 
     def refresh(self) -> None:
         """Nová téma/písmo/prepínače → nový skript pre ďalšie načítania."""
